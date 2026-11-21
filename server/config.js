@@ -1,0 +1,52 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+export const ROOT = path.resolve(here, "..");
+
+const bool = (v, d = false) => (v === undefined || v === "" ? d : /^(1|true|yes|on)$/i.test(v));
+
+export const config = {
+  host: process.env.HOST || "127.0.0.1",
+  port: Number(process.env.PORT || 4317),
+  /** Jeton optionnel : s'il est défini, toutes les routes /api et /preview l'exigent. */
+  token: process.env.HUB_TOKEN || "",
+
+  /** Modèle par défaut des agents (surchargeable agent par agent). */
+  defaultModel: process.env.HUB_MODEL || "claude-opus-5-5",
+  maxTurns: Number(process.env.HUB_MAX_TURNS || 40),
+
+  dirs: {
+    agents: path.join(ROOT, "agents"),
+    skills: path.join(ROOT, "skills"),
+    data: path.join(ROOT, "data"),
+    workspaces: path.resolve(process.env.HUB_WORKSPACES || path.join(ROOT, "workspaces")),
+    public: path.join(ROOT, "public"),
+  },
+
+  shell: {
+    /** Exécution de commandes dans le workspace : désactivée par défaut (voir README). */
+    enabled: bool(process.env.ENABLE_SHELL, false),
+    timeoutMs: Number(process.env.SHELL_TIMEOUT_MS || 120_000),
+  },
+
+  browser: {
+    bin: process.env.AGENT_BROWSER_BIN || "agent-browser",
+    executablePath: process.env.AGENT_BROWSER_EXECUTABLE_PATH || "",
+    allowedDomains: process.env.BROWSER_ALLOWED_DOMAINS || "",
+    timeoutMs: Number(process.env.BROWSER_TIMEOUT_MS || 60_000),
+  },
+
+  images: {
+    /** auto | openai | pollinations */
+    provider: (process.env.IMAGE_PROVIDER || "auto").toLowerCase(),
+    openaiKey: process.env.OPENAI_API_KEY || "",
+    openaiModel: process.env.OPENAI_IMAGE_MODEL || "gpt-image-1",
+  },
+};
+
+/** URL publique (vue depuis la machine hôte) du serveur, utilisée par l'agent navigateur. */
+export function localBaseUrl() {
+  const host = config.host === "0.0.0.0" ? "127.0.0.1" : config.host;
+  return `http://${host}:${config.port}`;
+}

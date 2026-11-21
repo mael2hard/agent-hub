@@ -1,0 +1,13 @@
+services:
+  agent-hub:
+    build: .
+    ports:
+      - "127.0.0.1:4317:4317" # retirez « 127.0.0.1: » pour exposer sur le réseau (HUB_TOKEN obligatoire)
+    env_file: .env
+    environment:
+      HOST: 0.0.0.0
+      ENABLE_SHELL: "true" # sûr ici : les commandes s'exécutent dans le conteneur
+    volumes:
+      - ./data:/app/data
+      - ./workspaces:/app/workspaces
+    restart: unless-stopped
