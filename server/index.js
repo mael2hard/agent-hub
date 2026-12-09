@@ -13,6 +13,14 @@ import { previewPath, checkPreviewKey } from "./core/preview.js";
 import { safePath, walk } from "./tools/workspace.js";
 import { imageProvider } from "./tools/images.js";
 import { closeBrowserSession } from "./tools/browser.js";
+import { startMockApi } from "./demo/mock-api.js";
+
+// Mode démo : la fausse API doit être prête avant le premier appel d'agent.
+if (config.demo) {
+  process.env.ANTHROPIC_BASE_URL = await startMockApi();
+  process.env.ANTHROPIC_API_KEY = "demo";
+  delete process.env.ANTHROPIC_AUTH_TOKEN;
+}
 
 await Promise.all([agents.load(), skills.load(), store.initStore()]);
 
@@ -65,6 +73,7 @@ const browserAvailable = () =>
 
 app.get("/api/status", h(async (_req, res) => {
   res.json({
+    demo: config.demo,
     apiKey: Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN),
     model: config.defaultModel,
     imageProvider: imageProvider(),
@@ -215,7 +224,8 @@ app.listen(config.port, config.host, () => {
   const url = `http://${config.host === "0.0.0.0" ? "localhost" : config.host}:${config.port}`;
   console.log(`\n  Agent Hub prêt → ${url}`);
   console.log(`  ${agents.list().length} agents · ${skills.list().length} skills · images : ${imageProvider()} · shell : ${config.shell.enabled ? "activé" : "désactivé"}`);
-  if (!process.env.ANTHROPIC_API_KEY && !process.env.ANTHROPIC_AUTH_TOKEN) console.log("  ⚠  ANTHROPIC_API_KEY absente : copiez .env.example vers .env et renseignez-la.");
+  if (config.demo) console.log("  ▶  MODE DÉMO : réponses simulées, aucun appel à l'API Claude, aucun coût.");
+  else if (!process.env.ANTHROPIC_API_KEY && !process.env.ANTHROPIC_AUTH_TOKEN) console.log("  ⚠  ANTHROPIC_API_KEY absente : copiez .env.example vers .env et renseignez-la.");
   if (config.host !== "127.0.0.1" && config.host !== "localhost" && !config.token) console.log("  ⚠  Hub exposé sur le réseau sans HUB_TOKEN : définissez-en un.");
   console.log("");
 });

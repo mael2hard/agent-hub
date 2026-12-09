@@ -5,12 +5,18 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = path.resolve(here, "..");
 
 const bool = (v, d = false) => (v === undefined || v === "" ? d : /^(1|true|yes|on)$/i.test(v));
+const DEMO = process.argv.includes("--demo") || bool(process.env.HUB_DEMO, false);
+// La démo a ses propres dossiers : elle ne touche jamais à vos vrais projets.
+const suffix = DEMO ? "-demo" : "";
 
 export const config = {
   host: process.env.HOST || "127.0.0.1",
   port: Number(process.env.PORT || 4317),
   /** Jeton optionnel : s'il est défini, toutes les routes /api et /preview l'exigent. */
   token: process.env.HUB_TOKEN || "",
+
+  /** Mode démo : fausse API intégrée, aucune clé requise (npm run demo, ou HUB_DEMO=true). */
+  demo: DEMO,
 
   /** Modèle par défaut des agents (surchargeable agent par agent). */
   defaultModel: process.env.HUB_MODEL || "claude-opus-5-5",
@@ -19,8 +25,8 @@ export const config = {
   dirs: {
     agents: path.join(ROOT, "agents"),
     skills: path.join(ROOT, "skills"),
-    data: path.join(ROOT, "data"),
-    workspaces: path.resolve(process.env.HUB_WORKSPACES || path.join(ROOT, "workspaces")),
+    data: path.join(ROOT, `data${suffix}`),
+    workspaces: path.resolve((!DEMO && process.env.HUB_WORKSPACES) || path.join(ROOT, `workspaces${suffix}`)),
     public: path.join(ROOT, "public"),
   },
 

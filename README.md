@@ -33,6 +33,16 @@ npm start
 
 Ouvrez **http://127.0.0.1:4317**, choisissez un agent (ou l'Orchestrateur), décrivez la tâche.
 
+### Essayer sans clé API : le mode démo
+
+```bash
+npm run demo
+```
+
+Le hub démarre avec une **fausse API Claude intégrée** : chaque agent suit un scénario écrit à l'avance (une landing page de torréfacteur, un logo, un vase 3D, une petite API…). Rien n'est facturé et aucune clé n'est nécessaire, mais tout le reste est réel : les fichiers sont écrits, l'aperçu se met à jour, agent-browser ouvre les pages et fait les captures. Idéal pour découvrir l'interface et vérifier qu'agent-browser fonctionne sur votre machine.
+
+Les scénarios ne lisent pas votre demande : quel que soit le message, l'agent refait son exemple. Les données de démo sont rangées à part (`data-demo/`, `workspaces-demo/`) et ne se mélangent jamais à vos vrais projets. Arrêtez avec Ctrl+C, puis lancez `npm start` pour le vrai mode.
+
 Avec Docker (agent-browser et Chromium inclus, terminal des agents activé dans le conteneur) :
 
 ```bash

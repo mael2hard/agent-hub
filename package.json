@@ -5,6 +5,7 @@
   "main": "server/index.js",
   "scripts": {
     "start": "node --env-file-if-exists=.env server/index.js",
+    "demo": "node --env-file-if-exists=.env server/index.js --demo",
     "dev": "node --watch --env-file-if-exists=.env server/index.js",
     "check": "node scripts/check.js"
   },

@@ -128,13 +128,16 @@ function renderStatus() {
   const s = state.status;
   const row = (label, value, on) => el("div", { class: "row" }, el("span", {}, label), el("span", { class: on ? "on" : "off" }, value));
   $("#status-line").replaceChildren(
-    row("Modèle", s.model, true),
+    row("Modèle", s.demo ? "démo (simulé)" : s.model, true),
     row("Navigateur", s.browser ? "agent-browser" : "non installé", Boolean(s.browser)),
     row("Images", s.imageProvider, true),
     row("Terminal", s.shell ? "activé" : "désactivé", s.shell),
   );
   const banner = $("#banner");
-  if (!s.apiKey) {
+  if (s.demo) {
+    banner.innerHTML = "<strong>Mode démo</strong> : les agents suivent des scénarios simulés, sans appel à l'API Claude ni coût. Les fichiers, l'aperçu et le navigateur sont réels. Pour le vrai mode, lancez <code>npm start</code> avec votre clé.";
+    banner.hidden = false;
+  } else if (!s.apiKey) {
     banner.innerHTML = "Aucune clé API détectée. Copiez <code>.env.example</code> vers <code>.env</code>, renseignez <code>ANTHROPIC_API_KEY</code>, puis redémarrez le hub.";
     banner.hidden = false;
   }
@@ -281,7 +284,7 @@ async function openConversation(id) {
 
 function renderUsage() {
   const u = state.conv?.usage;
-  if (!u) return ($("#usage").textContent = "");
+  if (!u || u.input + u.cacheRead + u.output === 0) return ($("#usage").textContent = "");
   const k = (n) => (n >= 1000 ? `${(n / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} k` : String(n));
   $("#usage").textContent = `${k(u.input + u.cacheRead)} entrée · ${k(u.output)} sortie`;
   $("#usage").title = `Jetons d'entrée : ${u.input} (dont lus en cache : ${u.cacheRead}) — jetons de sortie : ${u.output}`;
