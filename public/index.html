@@ -5,6 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Agent Hub</title>
   <meta name="color-scheme" content="dark light" />
+  <meta name="theme-color" content="#111112" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#f4f2ed" media="(prefers-color-scheme: light)" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Agent Hub" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23141416'/%3E%3Ccircle cx='11' cy='11' r='4' fill='%23e8c468'/%3E%3Ccircle cx='21' cy='11' r='4' fill='%236ea8ff'/%3E%3Ccircle cx='11' cy='21' r='4' fill='%23ff8a7a'/%3E%3Ccircle cx='21' cy='21' r='4' fill='%235fd4a0'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -25,10 +32,16 @@
         <div class="project-row">
           <select id="project-select"></select>
           <button class="icon-btn" id="project-new" title="Nouveau projet" aria-label="Nouveau projet"><svg><use href="#i-plus" /></svg></button>
+          <a class="icon-btn" id="project-export" title="Télécharger le projet (.zip)" aria-label="Télécharger le projet en .zip" download><svg><use href="#i-download" /></svg></a>
         </div>
       </div>
 
       <button class="btn btn-primary btn-block" id="conv-new"><svg><use href="#i-plus" /></svg>Nouvelle conversation</button>
+
+      <div class="search">
+        <svg aria-hidden="true"><use href="#i-search" /></svg>
+        <input id="conv-search" type="search" placeholder="Rechercher dans les conversations" aria-label="Rechercher dans les conversations" autocomplete="off" />
+      </div>
 
       <nav class="conv-list" id="conv-list" aria-label="Conversations"></nav>
 
@@ -42,6 +55,7 @@
         <div class="topbar-agent" id="topbar-agent"></div>
         <div class="topbar-actions">
           <span class="usage" id="usage"></span>
+          <a class="icon-btn" id="conv-export" title="Exporter la conversation (.md)" aria-label="Exporter la conversation en Markdown" download hidden><svg><use href="#i-download" /></svg></a>
           <button class="icon-btn" id="conv-delete" title="Supprimer la conversation" aria-label="Supprimer la conversation" hidden><svg><use href="#i-trash" /></svg></button>
           <button class="icon-btn" id="toggle-panel" title="Afficher l'espace de travail" aria-label="Afficher l'espace de travail"><svg><use href="#i-panel" /></svg></button>
         </div>
@@ -128,6 +142,8 @@
       <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
       <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
       <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 8v5M12 16.5v.5"/><circle cx="12" cy="12" r="9"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>
       <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M7 17L17 7M9 7h8v8"/></symbol>
     </defs>
   </svg>

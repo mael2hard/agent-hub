@@ -8,12 +8,20 @@ const bool = (v, d = false) => (v === undefined || v === "" ? d : /^(1|true|yes|
 const DEMO = process.argv.includes("--demo") || bool(process.env.HUB_DEMO, false);
 // La démo a ses propres dossiers : elle ne touche jamais à vos vrais projets.
 const suffix = DEMO ? "-demo" : "";
+// HUB_DATA_DIR regroupe données et workspaces dans un autre dossier (utilisé par les tests).
+const dataRoot = process.env.HUB_DATA_DIR ? path.resolve(process.env.HUB_DATA_DIR) : "";
 
 export const config = {
   host: process.env.HOST || "127.0.0.1",
   port: Number(process.env.PORT || 4317),
   /** Jeton optionnel : s'il est défini, toutes les routes /api et /preview l'exigent. */
   token: process.env.HUB_TOKEN || "",
+  /**
+   * Proxys de confiance pour X-Forwarded-For / -Proto (réglage « trust proxy » d'Express).
+   * « loopback » par défaut : un tunnel (Cloudflare, Tailscale Funnel…) ou un reverse proxy local
+   * transmet l'IP réelle du visiteur et le HTTPS. Mettre « false » pour ne faire confiance à personne.
+   */
+  trustProxy: process.env.HUB_TRUST_PROXY || "loopback",
 
   /** Mode démo : fausse API intégrée, aucune clé requise (npm run demo, ou HUB_DEMO=true). */
   demo: DEMO,
@@ -25,8 +33,10 @@ export const config = {
   dirs: {
     agents: path.join(ROOT, "agents"),
     skills: path.join(ROOT, "skills"),
-    data: path.join(ROOT, `data${suffix}`),
-    workspaces: path.resolve((!DEMO && process.env.HUB_WORKSPACES) || path.join(ROOT, `workspaces${suffix}`)),
+    data: dataRoot ? path.join(dataRoot, "data") : path.join(ROOT, `data${suffix}`),
+    workspaces: dataRoot
+      ? path.join(dataRoot, "workspaces")
+      : path.resolve((!DEMO && process.env.HUB_WORKSPACES) || path.join(ROOT, `workspaces${suffix}`)),
     public: path.join(ROOT, "public"),
   },
 

@@ -93,7 +93,7 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.88em; }
 
 .eyebrow { display: block; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 0 6px 6px; }
 .project-row { display: flex; gap: 6px; }
-select, input[type="password"], input[type="text"] {
+select, input[type="password"], input[type="text"], input[type="search"] {
   flex: 1;
   min-width: 0;
   height: 36px;
@@ -104,6 +104,15 @@ select, input[type="password"], input[type="text"] {
 }
 select { cursor: pointer; }
 
+.search { position: relative; display: flex; }
+.search svg { position: absolute; left: 10px; top: 50%; width: 16px; height: 16px; transform: translateY(-50%); stroke: var(--muted); fill: none; stroke-width: 1.8; pointer-events: none; }
+.search input { padding-left: 34px; font-size: 13px; }
+.search input::-webkit-search-cancel-button { cursor: pointer; }
+.conv-snippet { font-size: 12px; color: var(--muted); line-height: 1.4; margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; }
+.conv.result mark { background: color-mix(in srgb, var(--brand) 30%, transparent); color: var(--ink); border-radius: 3px; padding: 0 1px; }
+.conv.result { align-items: flex-start; }
+.conv.result .conv-title { white-space: normal; }
+.conv.result .conv-title > .title-text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .conv-list { flex: 1; overflow-y: auto; margin: 0 -6px; padding: 0 6px; min-height: 0; }
 .conv-group-title { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 14px 6px 6px; }
 .conv {
@@ -436,4 +445,7 @@ dialog .error { color: var(--err); }
   .banner { margin: 10px 16px 0; }
   .files { grid-template-columns: 1fr; grid-template-rows: 38% 1fr; }
   .tree { border-right: 0; border-bottom: 1px solid var(--line); }
+  /* iOS zoome sur les champs en dessous de 16 px : on l'évite. */
+  input, textarea, select, .search input { font-size: 16px; }
+  .composer { padding-bottom: max(14px, env(safe-area-inset-bottom)); }
 }

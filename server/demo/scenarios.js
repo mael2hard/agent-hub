@@ -44,7 +44,7 @@ const SCRIPTS = {
     if (step === 0)
       return [
         THINK("Le besoin couvre l'identité visuelle et une page web. Je commence par le design pour que le Front-end parte d'une charte claire, puis je fais tester le résultat."),
-        T(`${DEMO_NOTE}\n\n${quote(userText)}En démo, je réalise toujours le même exemple : **une landing page pour « Brûlerie Nord », torréfacteur de café**.\n\nPlan :\n1. **Design 2D** : logo et charte\n2. **Front-end** : page responsive\n3. **Automatisation** : test dans le navigateur`),
+        T(`${DEMO_NOTE}\n\n${quote(userText)}En démo, je réalise toujours le même exemple : **une landing page pour « Brûlerie Nord », torréfacteur de café**.\n\nPlan :\n1. **Design 2D** : logo et charte\n2. **Front-end** : page responsive\n3. **Rédaction & SEO** : relecture et balises\n4. **Automatisation** : test dans le navigateur`),
         TOOL("delegate", { agent: "design-2d", task: "Crée le logo SVG et la charte (palette, typographies) de « Brûlerie Nord », torréfacteur artisanal. Livrables dans design/." }),
       ];
     if (step === 1)
@@ -54,12 +54,17 @@ const SCRIPTS = {
       ];
     if (step === 2)
       return [
-        T("La page est intégrée. Dernière étape : un test indépendant."),
+        T("La page est intégrée. Je fais relire les textes et le référencement."),
+        TOOL("delegate", { agent: "writer", task: "Audite le SEO de index.html (titre, méta-description, titres, données structurées) et corrige les balises sans toucher à la mise en page. Rapport dans seo/audit.md." }),
+      ];
+    if (step === 3)
+      return [
+        T("Textes et balises validés. Dernière étape : un test indépendant."),
         TOOL("delegate", { agent: "browser", task: "Teste index.html : structure, erreurs JavaScript, bouton d'appel à l'action. Rapport dans qa/rapport.md." }),
       ];
     return [
       T(
-        "## Livré\n\n| Étape | Agent | Résultat |\n|---|---|---|\n| Identité visuelle | Design 2D | `design/logo.svg`, `design/brand.md`, planche `design/index.html` |\n| Landing page | Front-end | `index.html`, `styles.css`, `app.js` |\n| Recette | Automatisation | `qa/rapport.md` |\n\nOuvrez l'onglet **Aperçu** à droite pour voir la page, et **Fichiers** pour le code. Chaque sous-tâche est aussi consultable dans la barre latérale.\n\n*Avec une vraie clé API, l'Orchestrateur adapte ce plan à votre demande au lieu de suivre ce scénario.*",
+        "## Livré\n\n| Étape | Agent | Résultat |\n|---|---|---|\n| Identité visuelle | Design 2D | `design/logo.svg`, `design/brand.md`, planche `design/index.html` |\n| Landing page | Front-end | `index.html`, `styles.css`, `app.js` |\n| Textes et SEO | Rédaction & SEO | balises de `index.html`, `seo/audit.md` |\n| Recette | Automatisation | `qa/rapport.md` |\n\nOuvrez l'onglet **Aperçu** à droite pour voir la page, et **Fichiers** pour le code. Chaque sous-tâche est aussi consultable dans la barre latérale.\n\n*Avec une vraie clé API, l'Orchestrateur adapte ce plan à votre demande au lieu de suivre ce scénario.*",
       ),
     ];
   },
@@ -99,6 +104,28 @@ const SCRIPTS = {
     if (step === 6) return [TOOL("browser", { command: "set", args: ["viewport", "390", "844"] })];
     if (step === 7) return [TOOL("browser", { command: "screenshot", args: [] })];
     return [T("Page livrée et vérifiée :\n- `index.html` : hero, cafés du moment, abonnement, pied de page\n- `styles.css` : charte appliquée, mise en page fluide de 360 à 1440 px, focus visibles, `prefers-reduced-motion` respecté\n- `app.js` : sélection du café et formulaire d'abonnement\n\nAucune erreur JavaScript, rendu contrôlé en bureau et en mobile.")];
+  },
+
+  "Rédaction & SEO": ({ step, userText, preview, delegated }) => {
+    if (step === 0)
+      return [
+        ...(delegated ? [] : [T(`${DEMO_NOTE}\n\n${quote(userText)}En démo, j'audite et je corrige le référencement de \`index.html\` (la landing page de « Brûlerie Nord »).`)]),
+        TOOL("load_skill", { name: "seo-audit" }),
+        TOOL("read_file", { path: "index.html" }),
+      ];
+    if (step === 1)
+      return [
+        THINK("Le titre ne contient ni « café de spécialité » ni la ville, la méta-description est courte (89 caractères) et il manque les données structurées d'un commerce local. Je corrige les balises, pas la mise en page."),
+        TOOL("edit_file", { path: "index.html", old_text: SEO_OLD_HEAD, new_text: SEO_NEW_HEAD }),
+        TOOL("write_file", { path: "seo/audit.md", content: SEO_AUDIT_MD }),
+      ];
+    if (step === 2) return [T("Je vérifie les balises dans la page rendue."), TOOL("browser", { command: "open", args: [`${preview}index.html`] })];
+    if (step === 3)
+      return [
+        TOOL("browser", { command: "get", args: ["title"] }),
+        TOOL("browser", { command: "eval", args: ["document.querySelector('meta[name=description]').content.length + ' caractères, ' + document.querySelectorAll('h1').length + ' h1, JSON-LD : ' + document.querySelectorAll('script[type=\"application/ld+json\"]').length"] }),
+      ];
+    return [T("Référencement corrigé dans `index.html` :\n- titre : « Café de spécialité torréfié à Lille | Brûlerie Nord » (51 caractères)\n- méta-description de 150 caractères avec l'offre et l'appel à l'action\n- balises Open Graph pour le partage\n- données structurées `CafeOrCoffeeShop`\n\nAudit complet et plan d'action : `seo/audit.md`. À fournir : adresse exacte, horaires et téléphone (`[À FOURNIR]` dans le rapport).")];
   },
 
   "Design 3D": ({ step, userText, preview }) => {
@@ -412,6 +439,40 @@ test("404 sur une réservation absente", () => withServer(async (base) => {
   const res = await fetch(\`\${base}/api/reservations/inconnue\`, { method: "DELETE" });
   assert.equal(res.status, 404);
 }));
+`;
+
+const SEO_OLD_HEAD = `  <title>Brûlerie Nord — café torréfié à la main</title>
+  <meta name="description" content="Torréfacteur artisanal : cafés de spécialité torréfiés chaque semaine, livrés chez vous.">`;
+
+const SEO_NEW_HEAD = `  <title>Café de spécialité torréfié à Lille | Brûlerie Nord</title>
+  <meta name="description" content="Cafés de spécialité de petits producteurs, torréfiés chaque mardi à Lille et livrés en moins de 7 jours. Abonnement sans engagement dès 11 € par mois.">
+  <meta property="og:title" content="Brûlerie Nord, café de spécialité torréfié à Lille">
+  <meta property="og:description" content="Torréfié chaque mardi, livré en moins de 7 jours. Abonnement sans engagement.">
+  <meta property="og:type" content="website">
+  <script type="application/ld+json">
+  {"@context":"https://schema.org","@type":"CafeOrCoffeeShop","name":"Brûlerie Nord","description":"Torréfacteur de cafés de spécialité à Lille","address":{"@type":"PostalAddress","addressLocality":"Lille","addressCountry":"FR"},"priceRange":"11 € – 14 €"}
+  </script>`;
+
+const SEO_AUDIT_MD = `# Audit SEO — index.html
+
+## Synthèse
+Page saine techniquement (un seul \`h1\`, hiérarchie de titres correcte, langue déclarée, page légère). Le principal manque était le ciblage : ni « café de spécialité » ni « Lille » dans le titre, alors que ce sont les requêtes des clients.
+
+## Corrections appliquées
+| Problème | Impact | Correctif |
+|---|---|---|
+| Titre sans requête cible ni ville | Élevé | « Café de spécialité torréfié à Lille \\| Brûlerie Nord » (51 caractères) |
+| Méta-description courte (89 caractères), sans appel à l'action | Moyen | 150 caractères : offre, délai, prix d'entrée, sans engagement |
+| Pas de données structurées | Moyen | JSON-LD \`CafeOrCoffeeShop\` (nom, ville, gamme de prix) |
+| Pas de balises de partage | Faible | Open Graph : titre, description, type |
+
+## Plan d'action
+1. **À fournir** : adresse exacte, horaires et téléphone pour compléter le JSON-LD et créer la fiche Google Business Profile. [À FOURNIR : adresse, horaires, téléphone]
+2. Ajouter une image de partage \`og:image\` (1200 × 630) quand une photo des cafés existe.
+3. Créer une page par café (origine, notes, méthode d'extraction conseillée) : contenu utile et requêtes de longue traîne.
+4. Une fois en ligne : déclarer le site dans Google Search Console et envoyer un \`sitemap.xml\`.
+
+*Rapport produit en mode démo par l'agent Rédaction & SEO.*
 `;
 
 const QA_MD = `# Rapport de recette — index.html

@@ -18,6 +18,8 @@ const state = {
   previewPath: "",
   freshFiles: new Set(),
   openFile: "",
+  search: "", // recherche en cours dans les conversations
+  results: null, // résultats de recherche (null = pas de recherche)
 };
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -87,7 +89,11 @@ function login() {
       if (res.ok) {
         dialog.close();
         resolve();
-      } else $("#login-error").hidden = false;
+      } else {
+        const data = await res.json().catch(() => ({}));
+        $("#login-error").textContent = data.error || "Jeton invalide.";
+        $("#login-error").hidden = false;
+      }
     };
   });
 }
@@ -147,6 +153,7 @@ function renderStatus() {
    Projets et conversations
    ========================================================================== */
 function renderProjects() {
+  $("#project-export").href = `/api/projects/${state.projectId}/export.zip`;
   const select = $("#project-select");
   select.replaceChildren(...state.projects.map((p) => el("option", { value: p.id, selected: p.id === state.projectId }, p.name)));
 }
@@ -154,6 +161,8 @@ function renderProjects() {
 async function switchProject(id) {
   state.projectId = id;
   safeStorage("set", "hub.project", id);
+  $("#project-export").href = `/api/projects/${id}/export.zip`;
+  clearSearch();
   state.previewPath = "";
   state.openFile = "";
   closeStream();
@@ -164,11 +173,13 @@ async function switchProject(id) {
 
 async function loadConversations() {
   state.convs = await api(`/api/projects/${state.projectId}/conversations`);
-  renderConversations();
+  if (state.results) onSearchInput(); // garde les résultats de recherche à jour
+  else renderConversations();
 }
 
 function renderConversations() {
   const list = $("#conv-list");
+  if (state.results) return renderSearchResults(list);
   const roots = state.convs.filter((c) => !c.parentId || !state.convs.some((p) => p.id === c.parentId));
   const children = (id) => state.convs.filter((c) => c.parentId === id).sort((a, b) => a.createdAt - b.createdAt);
   const item = (c, child = false) => {
@@ -188,6 +199,78 @@ function renderConversations() {
   list.replaceChildren(el("p", { class: "conv-group-title" }, "Conversations"), ...roots.flatMap((c) => [item(c), ...children(c.id).map((k) => item(k, true))]));
 }
 
+/* Recherche plein texte (titres et messages) dans le projet courant. */
+let searchTimer, searchSeq = 0;
+function onSearchInput() {
+  clearTimeout(searchTimer);
+  const q = $("#conv-search").value.trim();
+  state.search = q;
+  if (q.length < 2) {
+    state.results = null;
+    renderConversations();
+    return;
+  }
+  searchTimer = setTimeout(async () => {
+    const seq = ++searchSeq;
+    const results = await api(`/api/projects/${state.projectId}/search?q=${encodeURIComponent(q)}`).catch(() => []);
+    if (seq !== searchSeq || state.search !== q) return; // réponse périmée
+    state.results = results;
+    renderConversations();
+  }, 200);
+}
+
+function clearSearch() {
+  $("#conv-search").value = "";
+  state.search = "";
+  state.results = null;
+}
+
+/** Surligne la requête dans un texte, sans tenir compte des accents ni de la casse. */
+function highlight(text, query) {
+  const fold = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const q = fold(query);
+  const map = []; // position dans le texte replié → position dans l'original
+  let folded = "";
+  for (let i = 0; i < text.length; i++) {
+    const f = fold(text[i]);
+    for (let k = 0; k < f.length; k++) map.push(i);
+    folded += f;
+  }
+  const out = [];
+  let from = 0, idx;
+  while (q && (idx = folded.indexOf(q, from)) !== -1) {
+    const start = map[idx], end = (map[idx + q.length - 1] ?? text.length - 1) + 1;
+    const prev = out.length ? out.at(-1).end : 0;
+    if (start > prev) out.push({ text: text.slice(prev, start), end: start });
+    out.push({ text: text.slice(start, end), end, hit: true });
+    from = idx + q.length;
+  }
+  const last = out.length ? out.at(-1).end : 0;
+  if (last < text.length) out.push({ text: text.slice(last) });
+  return out.map((p) => (p.hit ? el("mark", {}, p.text) : p.text));
+}
+
+function renderSearchResults(list) {
+  const results = state.results;
+  if (results.length === 0) {
+    list.replaceChildren(el("p", { class: "conv-empty" }, `Aucun résultat pour « ${state.search} ».`));
+    return;
+  }
+  list.replaceChildren(
+    el("p", { class: "conv-group-title" }, results.length > 1 ? `${results.length} résultats` : "1 résultat"),
+    ...results.map((r) => {
+      const a = agentOf(r.agentId);
+      return el(
+        "button",
+        { class: "conv result", "aria-current": String(state.conv?.id === r.id), title: `${a.name} — ${r.title}`, onclick: () => openConversation(r.id) },
+        glyph(a),
+        el("span", { class: "conv-title" }, el("span", { class: "title-text" }, highlight(r.title, state.search)), r.snippet ? el("span", { class: "conv-snippet" }, highlight(r.snippet, state.search)) : null),
+        r.running ? el("span", { class: "dot-run", "aria-label": "en cours" }) : null,
+      );
+    }),
+  );
+}
+
 /* ==========================================================================
    Écran d'accueil : choix de l'agent
    ========================================================================== */
@@ -198,6 +281,7 @@ function showWelcome() {
   renderConversations();
   renderTopbar();
   $("#conv-delete").hidden = true;
+  $("#conv-export").hidden = true;
   $("#usage").textContent = "";
 
   const selected = agentOf(state.draftAgentId);
@@ -275,11 +359,18 @@ async function openConversation(id) {
   renderTopbar();
   renderUsage();
   $("#conv-delete").hidden = false;
+  showExport(id);
   $("#input").placeholder = `Message pour ${agentOf(conv.agentId).name}…`;
   renderTranscript();
   document.querySelector(".app").classList.remove("sidebar-open");
   if (conv.running) attachStream(id);
   else setRunning(false);
+}
+
+function showExport(convId) {
+  const a = $("#conv-export");
+  a.href = `/api/conversations/${convId}/export.md`;
+  a.hidden = false;
 }
 
 function renderUsage() {
@@ -610,6 +701,7 @@ async function send(text) {
       $("#thread").replaceChildren();
       renderTopbar();
       $("#conv-delete").hidden = false;
+      showExport(conv.id);
     }
     $("#input").value = "";
     autosize();
@@ -769,6 +861,10 @@ function bindUi() {
     renderProjects();
     await switchProject(p.id);
   };
+  $("#conv-search").addEventListener("input", onSearchInput);
+  $("#conv-search").addEventListener("keydown", (e) => {
+    if (e.key === "Escape") clearSearch(), renderConversations();
+  });
   $("#conv-new").onclick = () => {
     showWelcome();
     $(".app").classList.remove("sidebar-open");

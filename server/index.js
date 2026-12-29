@@ -1,7 +1,9 @@
 import express from "express";
 import fs from "node:fs/promises";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import os from "node:os";
 import { execFile } from "node:child_process";
 import { config, ROOT } from "./config.js";
 import { agents } from "./core/agents.js";
@@ -14,6 +16,7 @@ import { safePath, walk } from "./tools/workspace.js";
 import { imageProvider } from "./tools/images.js";
 import { closeBrowserSession } from "./tools/browser.js";
 import { startMockApi } from "./demo/mock-api.js";
+import { conversationMarkdown, writeProjectZip, searchConversations, slug } from "./core/export.js";
 
 // Mode démo : la fausse API doit être prête avant le premier appel d'agent.
 if (config.demo) {
@@ -26,6 +29,7 @@ await Promise.all([agents.load(), skills.load(), store.initStore()]);
 
 const app = express();
 app.disable("x-powered-by");
+app.set("trust proxy", /^(false|0|no|off)$/i.test(config.trustProxy) ? false : config.trustProxy);
 app.use(express.json({ limit: "2mb" }));
 
 /* ---------------- Authentification (optionnelle) ---------------- */
@@ -44,10 +48,32 @@ function authorized(req) {
   return safeEqual(bearer, config.token) || safeEqual(readCookie(req, COOKIE), config.token);
 }
 
+// Anti-force brute : 10 essais ratés par adresse IP et par quart d'heure.
+const LOGIN_WINDOW_MS = 15 * 60_000, LOGIN_MAX_FAILS = 10;
+const loginFails = new Map(); // ip -> { count, until }
+function loginBlocked(ip) {
+  const entry = loginFails.get(ip);
+  if (entry && entry.until < Date.now()) loginFails.delete(ip);
+  return (loginFails.get(ip)?.count || 0) >= LOGIN_MAX_FAILS;
+}
+function loginFailed(ip) {
+  const entry = loginFails.get(ip) || { count: 0, until: Date.now() + LOGIN_WINDOW_MS };
+  entry.count++;
+  loginFails.set(ip, entry);
+  if (loginFails.size > 10_000) loginFails.delete(loginFails.keys().next().value);
+}
+
 app.post("/api/login", (req, res) => {
   if (!config.token) return res.json({ ok: true });
-  if (!safeEqual(req.body?.token || "", config.token)) return res.status(401).json({ error: "Jeton invalide" });
-  res.setHeader("Set-Cookie", `${COOKIE}=${encodeURIComponent(config.token)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000`);
+  if (loginBlocked(req.ip)) return res.status(429).json({ error: "Trop d'essais. Réessayez dans un quart d'heure." });
+  if (!safeEqual(req.body?.token || "", config.token)) {
+    loginFailed(req.ip);
+    return res.status(401).json({ error: "Jeton invalide" });
+  }
+  loginFails.delete(req.ip);
+  // « Secure » dès que la page est servie en HTTPS (directement ou derrière un tunnel).
+  const secure = req.secure ? "; Secure" : "";
+  res.setHeader("Set-Cookie", `${COOKIE}=${encodeURIComponent(config.token)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000${secure}`);
   res.json({ ok: true });
 });
 
@@ -136,6 +162,37 @@ app.get("/api/projects/:id/images", h(async (req, res) => {
   res.json(out.sort((a, b) => b.createdAt - a.createdAt));
 }));
 
+app.get("/api/projects/:id/search", h(async (req, res) => {
+  if (!(await projectOr404(req, res))) return;
+  const q = String(req.query.q || "").slice(0, 200);
+  const results = await searchConversations(req.params.id, q);
+  res.json(results.map((r) => ({ ...r, running: isRunning(r.id) })));
+}));
+
+/** Téléchargement : en-tête Content-Disposition compatible avec les noms accentués. */
+function attachment(res, name) {
+  const ext = path.extname(name);
+  const utf8 = encodeURIComponent(name).replace(/['()*!]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase());
+  res.setHeader("Content-Disposition", `attachment; filename="${slug(path.basename(name, ext))}${ext}"; filename*=UTF-8''${utf8}`);
+}
+const agentName = (id) => agents.get(id)?.name || id;
+
+app.get("/api/projects/:id/export.zip", h(async (req, res) => {
+  const project = await projectOr404(req, res);
+  if (!project) return;
+  res.type("application/zip");
+  attachment(res, `${project.name}.zip`);
+  await writeProjectZip(project, agentName, res);
+}));
+
+app.get("/api/conversations/:id/export.md", h(async (req, res) => {
+  const conv = await convOr404(req, res);
+  if (!conv) return;
+  res.type("text/markdown; charset=utf-8");
+  attachment(res, `${conv.title}.md`);
+  res.send(conversationMarkdown(conv, agentName(conv.agentId)));
+}));
+
 app.post("/api/conversations", h(async (req, res) => {
   const { projectId, agentId } = req.body || {};
   if (!store.isValidId(projectId) || !(await store.getProject(projectId))) return res.status(400).json({ error: "Projet invalide" });
@@ -216,6 +273,8 @@ app.get("/vendor/p5.min.js", cors, (_req, res) => res.sendFile(vendor("p5/lib/p5
 app.use(express.static(config.dirs.public, { index: "index.html" }));
 
 app.use((err, _req, res, _next) => {
+  // Erreur au milieu d'une réponse déjà commencée (ex. téléchargement interrompu) : on coupe.
+  if (res.headersSent) return res.destroy();
   console.error(err);
   res.status(err.status || 500).json({ error: err.message || "Erreur interne" });
 });
@@ -226,6 +285,14 @@ app.listen(config.port, config.host, () => {
   console.log(`  ${agents.list().length} agents · ${skills.list().length} skills · images : ${imageProvider()} · shell : ${config.shell.enabled ? "activé" : "désactivé"}`);
   if (config.demo) console.log("  ▶  MODE DÉMO : réponses simulées, aucun appel à l'API Claude, aucun coût.");
   else if (!process.env.ANTHROPIC_API_KEY && !process.env.ANTHROPIC_AUTH_TOKEN) console.log("  ⚠  ANTHROPIC_API_KEY absente : copiez .env.example vers .env et renseignez-la.");
-  if (config.host !== "127.0.0.1" && config.host !== "localhost" && !config.token) console.log("  ⚠  Hub exposé sur le réseau sans HUB_TOKEN : définissez-en un.");
+  const exposed = config.host !== "127.0.0.1" && config.host !== "localhost";
+  if (exposed) {
+    // Dans Docker, les adresses du conteneur ne servent à rien : on n'affiche que celles de la machine.
+    const inDocker = existsSync("/.dockerenv");
+    const lan = inDocker ? [] : Object.values(os.networkInterfaces()).flat().filter((i) => i && i.family === "IPv4" && !i.internal);
+    for (const i of lan) console.log(`  Sur le réseau (téléphone…) → http://${i.address}:${config.port}`);
+    if (!config.token) console.log("  ⚠  Hub exposé sur le réseau sans HUB_TOKEN : définissez-en un.");
+  }
+  if (config.token && config.token.length < 16) console.log("  ⚠  HUB_TOKEN trop court : utilisez au moins 16 caractères aléatoires (voir README).");
   console.log("");
 });
